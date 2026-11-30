@@ -16,6 +16,7 @@ const (
 	ErrIDParseNotSupported = "ID_PARSE_NOT_SUPPORTED"
 	ErrParseFailed         = "PARSE_FAILED"
 	ErrDownloadFailed      = "DOWNLOAD_FAILED"
+	ErrRequestTooLarge     = "REQUEST_TOO_LARGE"
 	ErrUnauthorized        = "UNAUTHORIZED"
 	ErrRateLimited         = "RATE_LIMITED"
 	ErrInternal            = "INTERNAL_ERROR"

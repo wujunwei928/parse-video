@@ -21,10 +21,9 @@ import (
 )
 
 const (
-	maxBatchItems            = 8
 	maxBatchInputBytes       = 4096
-	maxBatchJSONBodyBytes    = maxBatchItems*maxBatchInputBytes + 1024
-	maxBatchFormBodyBytes    = 128 * 1024
+	maxBatchJSONBodyBytes    = 100 * 1024 * 1024
+	maxBatchFormBodyBytes    = 100 * 1024 * 1024
 	batchDownloadTimeout     = 10 * time.Minute
 	batchParseContentType    = "application/x-ndjson; charset=utf-8"
 	batchDownloadArchiveName = "parse-video-batch.zip"
@@ -40,9 +39,17 @@ type batchParseItemResult struct {
 	Error string                 `json:"error,omitempty"`
 }
 
+type batchParseJob struct {
+	index int
+	input string
+}
+
 func v1BatchParseHandler(c *gin.Context) {
 	var request batchParseRequest
 	if err := decodeBatchJSON(c, &request); err != nil {
+		if sendBatchRequestTooLarge(c, err) {
+			return
+		}
 		sendError(c, http.StatusBadRequest, ErrMissingParameter, "批量解析请求格式无效")
 		return
 	}
@@ -51,17 +58,37 @@ func v1BatchParseHandler(c *gin.Context) {
 		return
 	}
 
-	results := make(chan batchParseItemResult, len(request.Items))
+	results := make(chan batchParseItemResult, defaultBatchParseConcurrency)
+	jobs := make(chan batchParseJob)
 	var workers sync.WaitGroup
 	ctx := c.Request.Context()
-	for index, input := range request.Items {
+	workerCount := min(defaultBatchParseConcurrency, len(request.Items))
+	for range workerCount {
 		workers.Add(1)
-		go func(index int, input string) {
+		go func() {
 			defer workers.Done()
-			results <- parseBatchItem(ctx, index, input)
-		}(index, input)
+			for job := range jobs {
+				result := parseBatchItem(ctx, job.index, job.input)
+				select {
+				case results <- result:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
 	}
 	go func() {
+		for index, input := range request.Items {
+			select {
+			case jobs <- batchParseJob{index: index, input: input}:
+			case <-ctx.Done():
+				close(jobs)
+				workers.Wait()
+				close(results)
+				return
+			}
+		}
+		close(jobs)
 		workers.Wait()
 		close(results)
 	}()
@@ -83,6 +110,9 @@ func v1BatchParseHandler(c *gin.Context) {
 func v1BatchDownloadHandler(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBatchFormBodyBytes)
 	if err := c.Request.ParseForm(); err != nil {
+		if sendBatchRequestTooLarge(c, err) {
+			return
+		}
 		sendError(c, http.StatusBadRequest, ErrUnsupportedURL, "批量下载请求格式无效")
 		return
 	}
@@ -153,6 +183,15 @@ func v1BatchDownloadHandler(c *gin.Context) {
 	}
 }
 
+func sendBatchRequestTooLarge(c *gin.Context, err error) bool {
+	var maxBytesError *http.MaxBytesError
+	if !errors.As(err, &maxBytesError) {
+		return false
+	}
+	sendError(c, http.StatusRequestEntityTooLarge, ErrRequestTooLarge, "请求超过 100 MiB，请减少输入项后重试")
+	return true
+}
+
 func decodeBatchJSON(c *gin.Context, destination any) error {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBatchJSONBodyBytes)
 	decoder := json.NewDecoder(c.Request.Body)
@@ -174,9 +213,6 @@ func validateBatchInputs(items []string) string {
 	if len(items) == 0 {
 		return "请至少提供一个视频链接"
 	}
-	if len(items) > maxBatchItems {
-		return fmt.Sprintf("一次最多解析 %d 个视频链接", maxBatchItems)
-	}
 	for index, input := range items {
 		if strings.TrimSpace(input) == "" {
 			return fmt.Sprintf("第 %d 项视频链接不能为空", index+1)
@@ -190,14 +226,25 @@ func validateBatchInputs(items []string) string {
 
 func parseBatchItems(ctx context.Context, items []string) []batchParseItemResult {
 	results := make([]batchParseItemResult, len(items))
-	var workers sync.WaitGroup
-	for index, input := range items {
-		workers.Add(1)
-		go func(index int, input string) {
-			defer workers.Done()
-			results[index] = parseBatchItem(ctx, index, input)
-		}(index, input)
+	if len(items) == 0 {
+		return results
 	}
+	jobs := make(chan batchParseJob)
+	var workers sync.WaitGroup
+	workerCount := min(defaultBatchParseConcurrency, len(items))
+	for range workerCount {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for job := range jobs {
+				results[job.index] = parseBatchItem(ctx, job.index, job.input)
+			}
+		}()
+	}
+	for index, input := range items {
+		jobs <- batchParseJob{index: index, input: input}
+	}
+	close(jobs)
 	workers.Wait()
 	return results
 }

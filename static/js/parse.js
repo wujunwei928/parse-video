@@ -1,4 +1,7 @@
 // MDUI inserts snackbar messages as HTML, so encode text before passing it in.
+const maxBatchRequestBytes = 100 * 1024 * 1024;
+const batchRequestTooLargeMessage = "批量请求超过 100 MiB，请减少输入项后重试";
+
 function showTextSnackbar(message, timeout = 4000) {
     const text = document.createElement("div");
     text.textContent = message;
@@ -120,7 +123,6 @@ function renderParseResult(data, shareText = "") {
     return result;
 }
 
-const maxBatchInputs = 8;
 let nextBatchRowId = 2;
 let batchParsing = false;
 let batchDownloadItems = [];
@@ -141,8 +143,8 @@ function updateBatchInputLabels() {
         remove.setAttribute("aria-label", "移除视频 " + number);
         remove.disabled = batchParsing || rows.length === 1;
     });
-    document.getElementById("batchInputCount").textContent = rows.length + " / " + maxBatchInputs;
-    document.getElementById("addBatchInputButton").disabled = batchParsing || rows.length >= maxBatchInputs;
+    document.getElementById("batchInputCount").textContent = rows.length + " 个输入框";
+    document.getElementById("addBatchInputButton").disabled = batchParsing;
     document.getElementById("parseBatchButton").disabled = batchParsing;
     document.getElementById("clearBatchButton").disabled = batchParsing;
     document.querySelectorAll(".batch-url-input").forEach(input => { input.disabled = batchParsing; });
@@ -150,7 +152,7 @@ function updateBatchInputLabels() {
 
 function addBatchInput() {
     const rows = getBatchInputRows();
-    if (batchParsing || rows.length >= maxBatchInputs) {
+    if (batchParsing) {
         return;
     }
     const rowId = nextBatchRowId++;
@@ -255,6 +257,12 @@ async function parseAll() {
         showTextSnackbar("请至少粘贴一个视频链接或分享文案");
         return;
     }
+    const requestBody = JSON.stringify({ items });
+    if (new TextEncoder().encode(requestBody).length > maxBatchRequestBytes) {
+        document.getElementById("batchStatus").textContent = batchRequestTooLargeMessage;
+        showTextSnackbar(batchRequestTooLargeMessage);
+        return;
+    }
     batchDownloadItems = [];
     batchParsing = true;
     updateBatchInputLabels();
@@ -278,7 +286,7 @@ async function parseAll() {
         const response = await fetch("/api/v1/parse/batch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ items })
+            body: requestBody
         });
         if (!response.ok || !response.body) {
             const error = await response.json().catch(() => null);
@@ -358,6 +366,15 @@ async function parseAll() {
 function downloadBatchVideos(items) {
     if (!Array.isArray(items) || items.length === 0) {
         showTextSnackbar("没有可下载的视频");
+        return;
+    }
+    const encoder = new TextEncoder();
+    const formBodyBytes = items.reduce((total, item, index) => {
+        const encodedItem = new URLSearchParams([["items", item]]).toString();
+        return total + (index > 0 ? 1 : 0) + encoder.encode(encodedItem).length;
+    }, 0);
+    if (formBodyBytes > maxBatchRequestBytes) {
+        showTextSnackbar(batchRequestTooLargeMessage);
         return;
     }
     const form = document.createElement("form");

@@ -115,7 +115,7 @@ paths:
     post:
       summary: 并发解析多条分享链接
       operationId: parseURLBatch
-      description: 一次最多解析 8 条链接。服务器并发解析，并以 NDJSON 格式逐条返回完成结果。
+      description: 链接条数不设上限。服务器最多并发解析 8 条，并以 NDJSON 格式逐条返回完成结果。单条输入最多 4096 字节，JSON 请求体最多 100 MiB。
       requestBody:
         required: true
         content:
@@ -127,7 +127,6 @@ paths:
                 items:
                   type: array
                   minItems: 1
-                  maxItems: 8
                   items:
                     type: string
                     maxLength: 4096
@@ -141,6 +140,12 @@ paths:
                 description: 每一行都是 BatchParseResult JSON 对象
         "400":
           description: 请求格式错误或链接数量无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: 请求体超过 100 MiB
           content:
             application/json:
               schema:
@@ -162,7 +167,7 @@ paths:
     post:
       summary: 重新解析并打包下载多条视频
       operationId: downloadVideoBatch
-      description: 最多接收 8 条分享文案，逐条重新解析并将可下载的视频放入 ZIP。README.txt 记录每项的处理结果。
+      description: 分享文案条数不设上限。服务器最多并发解析 8 条，逐条重新解析并将可下载的视频放入 ZIP。README.txt 记录每项的处理结果。单条输入最多 4096 字节，表单请求体最多 100 MiB。
       requestBody:
         required: true
         content:
@@ -174,7 +179,6 @@ paths:
                 items:
                   type: array
                   minItems: 1
-                  maxItems: 8
                   items:
                     type: string
                     maxLength: 4096
@@ -188,6 +192,12 @@ paths:
                 format: binary
         "400":
           description: 请求格式错误或链接数量无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: 请求体超过 100 MiB
           content:
             application/json:
               schema:
@@ -397,6 +407,7 @@ components:
                 - ID_PARSE_NOT_SUPPORTED
                 - PARSE_FAILED
                 - DOWNLOAD_FAILED
+                - REQUEST_TOO_LARGE
                 - UNAUTHORIZED
                 - RATE_LIMITED
                 - INTERNAL_ERROR
