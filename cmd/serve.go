@@ -79,6 +79,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		v1.GET("/parse/:source/:video_id", v1ParseIDHandler)
 		v1.GET("/douyin/download", v1DouyinDownloadHandler)
 		v1.POST("/download/batch", v1BatchDownloadHandler)
+		v1.POST("/video/convert", v1VideoConvertHandler)
 	}
 
 	// 旧路由（向后兼容）

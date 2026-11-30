@@ -68,8 +68,11 @@ function renderParseResult(data, shareText = "") {
         : directVideoURL;
     const videoFilename = ((typeof data.title === "string" && data.title.trim()) || "video")
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") + ".mp4";
-    appendDownloadLink(result, videoDownloadURL, "下载视频", videoFilename);
+    appendDownloadLink(result, videoDownloadURL, "下载原视频", videoFilename);
     appendDownloadLink(result, safeMediaURL(data.music_url), "下载音频", "audio");
+    if (directVideoURL && shareText) {
+        appendAspectRatioControls(result, shareText);
+    }
 
     const gallery = Array.isArray(data.images) ? data.images.flatMap((item, index) => {
         const url = safeMediaURL(item?.url);
@@ -121,6 +124,58 @@ function renderParseResult(data, shareText = "") {
     }
 
     return result;
+}
+
+function appendAspectRatioControls(container, shareText) {
+    const controls = document.createElement("div");
+    controls.className = "video-aspect-controls";
+    const label = document.createElement("label");
+    label.textContent = "生成比例副本：";
+    const select = document.createElement("select");
+    select.className = "video-aspect-select";
+    const ratios = [
+        ["9:16", "9:16 竖屏"], ["4:5", "4:5 社交竖屏"], ["3:4", "3:4 竖屏"],
+        ["2:3", "2:3 竖屏"], ["1:1", "1:1 方形"],
+        ["16:9", "16:9 横屏"], ["4:3", "4:3 横屏"], ["3:2", "3:2 横屏"],
+        ["5:4", "5:4 横屏"], ["21:9", "21:9 超宽屏"]
+    ];
+    for (const [ratio, label] of ratios) {
+        const option = document.createElement("option");
+        option.value = ratio;
+        option.textContent = label;
+        select.append(option);
+    }
+    label.append(select);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mdui-btn mdui-color-theme-accent mdui-ripple";
+    button.textContent = "下载转换视频";
+    button.addEventListener("click", () => {
+        submitVideoConversion(shareText, select.value);
+        showTextSnackbar("正在生成 " + select.value + " 视频副本，请等待下载开始", 6000);
+    });
+    const hint = document.createElement("small");
+    hint.textContent = "完整保留画面，空白区域填充黑边；原视频下载入口仍可使用。";
+    controls.append(label, button, hint);
+    container.append(controls);
+}
+
+function submitVideoConversion(shareText, ratio) {
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/api/v1/video/convert";
+    form.target = "_blank";
+    form.hidden = true;
+    for (const [name, value] of [["share_text", shareText], ["ratio", ratio]]) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
+    form.remove();
 }
 
 let nextBatchRowId = 2;

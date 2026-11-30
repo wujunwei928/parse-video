@@ -42,7 +42,7 @@ func corsMiddleware(allowedOrigins string) gin.HandlerFunc {
 		}
 
 		allowedMethods := "GET, OPTIONS"
-		if c.Request.URL.Path == "/api/v1/parse/batch" || c.Request.URL.Path == "/api/v1/download/batch" {
+		if c.Request.URL.Path == "/api/v1/parse/batch" || c.Request.URL.Path == "/api/v1/download/batch" || c.Request.URL.Path == "/api/v1/video/convert" {
 			allowedMethods = "POST, OPTIONS"
 		}
 		c.Header("Access-Control-Allow-Methods", allowedMethods)

@@ -215,6 +215,58 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/video/convert:
+    post:
+      summary: 按指定画幅比例生成视频副本
+      operationId: convertVideoAspectRatio
+      description: 从分享文案重新解析原视频，等比缩放并居中留边，输出 MP4 副本。原始视频不会修改。表单请求体最多 100 MiB。服务器需要 FFmpeg。
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [share_text, ratio]
+              properties:
+                share_text:
+                  type: string
+                  description: 视频分享链接或包含链接的文案，最多 4096 字节
+                ratio:
+                  type: string
+                  enum: ["9:16", "4:5", "3:4", "2:3", "1:1", "16:9", "4:3", "3:2", "5:4", "21:9"]
+      responses:
+        "200":
+          description: 转换后的 MP4 副本
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: 请求体超过 100 MiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: 视频解析或转换失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: FFmpeg 未安装或转换任务繁忙
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /api/v1/douyin/download:
     get:
       summary: 重新解析并下载抖音视频
@@ -408,6 +460,8 @@ components:
                 - PARSE_FAILED
                 - DOWNLOAD_FAILED
                 - REQUEST_TOO_LARGE
+                - CONVERSION_UNAVAILABLE
+                - CONVERSION_FAILED
                 - UNAUTHORIZED
                 - RATE_LIMITED
                 - INTERNAL_ERROR
