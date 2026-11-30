@@ -96,22 +96,29 @@ func TestDouyinWebDetailQueryPreservesSignatureOrder(t *testing.T) {
 
 func TestDouyinWebDetailFetcherFetchesOfficialDetail(t *testing.T) {
 	const videoID = "7450123456789012345"
+	const deploymentCookie = "sessionid=deployment-owned-cookie; UIFID=deployment-owned-uifid"
 	query := douyinWebDetailQuery(videoID)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/aweme/v1/web/aweme/detail/" {
 			t.Errorf("request path = %q", request.URL.Path)
 		}
-		if request.Header.Get(HttpHeaderCookie) != "sessionid=deployment-owned-cookie" {
+		if request.Header.Get(HttpHeaderCookie) != deploymentCookie {
 			t.Errorf("Cookie = %q", request.Header.Get(HttpHeaderCookie))
 		}
 		if request.Header.Get(HttpHeaderReferer) != "https://www.douyin.com/" {
 			t.Errorf("Referer = %q", request.Header.Get(HttpHeaderReferer))
 		}
-		if got := strings.TrimSuffix(request.URL.RawQuery, "&a_bogus="+request.URL.Query().Get("a_bogus")); got != query {
-			t.Errorf("signed query = %q, want %q", got, query)
+		if !strings.HasPrefix(request.URL.RawQuery, query+"&") {
+			t.Errorf("signed query does not start with expected base query: %q", request.URL.RawQuery)
 		}
 		if aBogus := request.URL.Query().Get("a_bogus"); aBogus == "" {
 			t.Error("a_bogus is missing")
+		}
+		if got := request.URL.Query().Get("uifid"); got != "deployment-owned-uifid" {
+			t.Errorf("uifid = %q, want deployment-owned-uifid", got)
+		}
+		if request.URL.Query().Get("x-secsdk-web-signature") == "" {
+			t.Error("x-secsdk-web-signature is missing")
 		}
 
 		writer.Header().Set("Content-Type", "application/json")
@@ -119,7 +126,7 @@ func TestDouyinWebDetailFetcherFetchesOfficialDetail(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := newDouyinWebDetailFetcher(resty.New(), "sessionid=deployment-owned-cookie")
+	fetcher := newDouyinWebDetailFetcher(resty.New(), deploymentCookie)
 	fetcher.endpoint = server.URL + "/aweme/v1/web/aweme/detail/"
 	fetcher.now = func() time.Time { return time.UnixMilli(1720000000123) }
 	fetcher.random = func() int { return 1234 }
@@ -143,7 +150,7 @@ func TestDouyinWebDetailFetcherReportsOfficialErrorStatus(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := newDouyinWebDetailFetcher(resty.New(), "sessionid=deployment-owned-cookie")
+	fetcher := newDouyinWebDetailFetcher(resty.New(), "sessionid=deployment-owned-cookie; UIFID=deployment-owned-uifid")
 	fetcher.endpoint = server.URL
 	fetcher.now = func() time.Time { return time.UnixMilli(1720000000123) }
 	fetcher.random = func() int { return 1234 }

@@ -17,10 +17,9 @@ COPY . .
 RUN go build -ldflags="-s -w" -o /app/main ./main.go
 
 
-FROM scratch
+FROM alpine:3.22
 
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /usr/share/zoneinfo/Asia/Shanghai /usr/share/zoneinfo/Asia/Shanghai
+RUN apk add --no-cache ca-certificates tzdata ffmpeg
 ENV TZ Asia/Shanghai
 
 WORKDIR /app

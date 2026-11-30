@@ -10,14 +10,18 @@ import (
 )
 
 const (
-	ErrMissingParameter    = "MISSING_PARAMETER"
-	ErrUnsupportedURL      = "UNSUPPORTED_URL"
-	ErrUnsupportedSource   = "UNSUPPORTED_SOURCE"
-	ErrIDParseNotSupported = "ID_PARSE_NOT_SUPPORTED"
-	ErrParseFailed         = "PARSE_FAILED"
-	ErrUnauthorized        = "UNAUTHORIZED"
-	ErrRateLimited         = "RATE_LIMITED"
-	ErrInternal            = "INTERNAL_ERROR"
+	ErrMissingParameter      = "MISSING_PARAMETER"
+	ErrUnsupportedURL        = "UNSUPPORTED_URL"
+	ErrUnsupportedSource     = "UNSUPPORTED_SOURCE"
+	ErrIDParseNotSupported   = "ID_PARSE_NOT_SUPPORTED"
+	ErrParseFailed           = "PARSE_FAILED"
+	ErrDownloadFailed        = "DOWNLOAD_FAILED"
+	ErrRequestTooLarge       = "REQUEST_TOO_LARGE"
+	ErrConversionUnavailable = "CONVERSION_UNAVAILABLE"
+	ErrConversionFailed      = "CONVERSION_FAILED"
+	ErrUnauthorized          = "UNAUTHORIZED"
+	ErrRateLimited           = "RATE_LIMITED"
+	ErrInternal              = "INTERNAL_ERROR"
 )
 
 type apiResponse struct {
