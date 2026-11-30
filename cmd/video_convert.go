@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -36,6 +39,49 @@ var videoAspectRatios = map[string]videoAspectRatio{
 
 var videoConversionSlots = make(chan struct{}, 2)
 
+func findFFmpegExecutable() (string, error) {
+	if configuredPath := strings.TrimSpace(os.Getenv("PARSE_VIDEO_FFMPEG")); configuredPath != "" {
+		if path, err := exec.LookPath(configuredPath); err == nil {
+			return path, nil
+		}
+	}
+	if path, err := exec.LookPath("ffmpeg"); err == nil {
+		return path, nil
+	}
+	if runtime.GOOS != "windows" {
+		return "", exec.ErrNotFound
+	}
+
+	localAppData := os.Getenv("LOCALAPPDATA")
+	if localAppData == "" {
+		return "", exec.ErrNotFound
+	}
+	wingetRoot := filepath.Join(localAppData, "Microsoft", "WinGet")
+	linkPath := filepath.Join(wingetRoot, "Links", "ffmpeg.exe")
+	if path, err := exec.LookPath(linkPath); err == nil {
+		return path, nil
+	}
+
+	candidates, err := filepath.Glob(filepath.Join(wingetRoot, "Packages", "*", "*", "bin", "ffmpeg.exe"))
+	if err != nil {
+		return "", err
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		left, leftErr := os.Stat(candidates[i])
+		right, rightErr := os.Stat(candidates[j])
+		if leftErr == nil && rightErr == nil && !left.ModTime().Equal(right.ModTime()) {
+			return left.ModTime().After(right.ModTime())
+		}
+		return candidates[i] < candidates[j]
+	})
+	for _, candidate := range candidates {
+		if path, err := exec.LookPath(candidate); err == nil {
+			return path, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
+
 func v1VideoConvertHandler(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBatchFormBodyBytes)
 	if err := c.Request.ParseForm(); err != nil {
@@ -58,11 +104,7 @@ func v1VideoConvertHandler(c *gin.Context) {
 		return
 	}
 
-	ffmpegPath := os.Getenv("PARSE_VIDEO_FFMPEG")
-	if ffmpegPath == "" {
-		ffmpegPath = "ffmpeg"
-	}
-	ffmpegPath, err = exec.LookPath(ffmpegPath)
+	ffmpegPath, err := findFFmpegExecutable()
 	if err != nil {
 		sendError(c, http.StatusServiceUnavailable, ErrConversionUnavailable, "服务器尚未安装 FFmpeg，暂时无法转换视频")
 		return
